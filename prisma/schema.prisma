@@ -1,0 +1,529 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+
+
+
+
+// ENUMS
+
+enum Role {
+  PATIENT
+  NUTRITIONIST
+  ADMIN
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum PlanStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum InquiryStatus {
+  UNREAD
+  PENDING
+  RESOLVED
+}
+
+enum NotificationType {
+  PLAN
+  APPOINTMENT
+  PAYMENT
+  MESSAGE
+}
+
+
+
+
+
+
+// USER
+
+model User {
+  id                Int      @id @default(autoincrement())
+  fullName          String
+  email             String   @unique
+  password          String
+  role              Role     @default(PATIENT)
+  isActive          Boolean  @default(true)
+  resetToken        String?
+  resetTokenExpiry  DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  patient       Patient?
+  nutritionist  Nutritionist?
+  admin         Admin?
+  notifications Notification[]
+
+  @@map("users")
+}
+
+
+
+
+
+
+// PATIENT
+
+model Patient {
+  id             Int     @id @default(autoincrement())
+  userId         Int     @unique
+  age            Int?
+  weight         Float?
+  height         Float?
+  medicalHistory String?
+  allergies      String?
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptions  Subscription[]
+  appointments   Appointment[]
+  nutritionPlans NutritionPlan[]
+  foodLogs       FoodLog[]
+  progress       Progress[]
+  sentMessages   Message[]       @relation("SentMessages")
+  comments       Comment[]
+  inquiries      Inquiry[]
+
+  @@map("patients")
+}
+
+
+
+
+
+
+// NUTRITIONIST
+
+model Nutritionist {
+  id             Int     @id @default(autoincrement())
+  userId         Int     @unique
+  specialization String?
+  bio            String?
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointments   Appointment[]
+  nutritionPlans NutritionPlan[]
+  availableSlots AvailableSlot[]
+  progress       Progress[]
+  sentMessages   Message[]       @relation("NutritionistMessages")
+
+  @@map("nutritionists")
+}
+
+
+
+
+
+// ADMIN
+
+model Admin {
+  id     Int @id @default(autoincrement())
+  userId Int @unique
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  blogArticles BlogArticle[]
+  inquiries    Inquiry[]
+  auditLogs    AuditLog[]
+
+  @@map("admins")
+}
+
+
+
+
+
+// PACKAGE
+
+model Package {
+  id             Int      @id @default(autoincrement())
+  name           String
+  price          Float
+  durationMonths Int
+  features       String[]
+
+  subscriptions Subscription[]
+
+  @@map("packages")
+}
+
+
+
+
+
+// SUBSCRIPTION
+
+model Subscription {
+  id                   Int                @id @default(autoincrement())
+  patientId            Int
+  packageId            Int
+  startDate            DateTime
+  endDate              DateTime
+  status               SubscriptionStatus @default(ACTIVE)
+  stripeSubscriptionId String?
+  createdAt            DateTime           @default(now())
+
+  patient  Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  package  Package   @relation(fields: [packageId], references: [id])
+  payments Payment[]
+
+  @@map("subscriptions")
+}
+
+
+
+
+
+
+// PAYMENT
+
+model Payment {
+  id                    Int           @id @default(autoincrement())
+  subscriptionId        Int
+  amount                Float
+  status                PaymentStatus @default(PENDING)
+  stripePaymentIntentId String?
+  createdAt             DateTime      @default(now())
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id])
+
+  @@map("payments")
+}
+
+
+
+
+
+
+// AVAILABLE SLOT
+
+model AvailableSlot {
+  id             Int      @id @default(autoincrement())
+  nutritionistId Int
+  date           DateTime
+  startTime      String
+  endTime        String
+  isBooked       Boolean  @default(false)
+
+  nutritionist Nutritionist @relation(fields: [nutritionistId], references: [id], onDelete: Cascade)
+  appointment  Appointment?
+
+  @@map("available_slots")
+}
+
+
+
+
+
+
+// APPOINTMENT
+
+model Appointment {
+  id             Int               @id @default(autoincrement())
+  patientId      Int
+  nutritionistId Int
+  slotId         Int               @unique
+  status         AppointmentStatus @default(PENDING)
+  jitsiLink      String?
+  notes          String?
+  createdAt      DateTime          @default(now())
+
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  nutritionist Nutritionist  @relation(fields: [nutritionistId], references: [id])
+  slot         AvailableSlot @relation(fields: [slotId], references: [id])
+
+  @@map("appointments")
+}
+
+
+
+
+
+
+// NUTRITION PLAN
+
+model NutritionPlan {
+  id             Int        @id @default(autoincrement())
+  patientId      Int
+  nutritionistId Int
+  startDate      DateTime
+  endDate        DateTime
+  status         PlanStatus @default(DRAFT)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  nutritionist Nutritionist @relation(fields: [nutritionistId], references: [id])
+  meals        Meal[]
+
+  @@map("nutrition_plans")
+}
+
+
+
+
+
+
+// MEAL
+
+model Meal {
+  id           Int      @id @default(autoincrement())
+  planId       Int
+  dayNumber    Int
+  mealType     MealType
+  instructions String?
+
+  plan      NutritionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  foodItems FoodItem[]
+
+  @@map("meals")
+}
+
+
+
+
+
+
+// FOOD ITEM
+
+model FoodItem {
+  id          Int     @id @default(autoincrement())
+  mealId      Int
+  name        String
+  calories    Float
+  protein     Float?
+  carbs       Float?
+  fat         Float?
+  portionSize String?
+
+  meal Meal @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@map("food_items")
+}
+
+
+
+
+
+// FOOD LOG
+
+model FoodLog {
+  id              Int      @id @default(autoincrement())
+  patientId       Int
+  imageUrl        String?
+  detectedFoods   Json?
+  totalCalories   Float?
+  confidenceScore Float?
+  estimatedAt     DateTime @default(now())
+
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  aiEstimation AIEstimation?
+
+  @@map("food_logs")
+}
+
+
+
+
+
+// AI ESTIMATION
+
+model AIEstimation {
+  id             Int      @id @default(autoincrement())
+  foodLogId      Int      @unique
+  modelVersion   String?
+  detectedItems  Json?
+  processingTime Float?
+  warning        Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  foodLog FoodLog @relation(fields: [foodLogId], references: [id], onDelete: Cascade)
+
+  @@map("ai_estimations")
+}
+
+
+
+
+
+
+// PROGRESS
+
+model Progress {
+  id                Int      @id @default(autoincrement())
+  patientId         Int
+  nutritionistId    Int?
+  weight            Float
+  goalWeight        Float?
+  nutritionistNotes String?
+  recordedAt        DateTime @default(now())
+
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  nutritionist Nutritionist? @relation(fields: [nutritionistId], references: [id])
+
+  @@map("progress")
+}
+
+
+
+
+
+
+// MESSAGE
+
+model Message {
+  id         Int      @id @default(autoincrement())
+  senderId   Int
+  receiverId Int
+  content    String
+  isRead     Boolean  @default(false)
+  sentAt     DateTime @default(now())
+
+  sender   Patient      @relation("SentMessages", fields: [senderId], references: [id])
+  receiver Nutritionist @relation("NutritionistMessages", fields: [receiverId], references: [id])
+
+  @@map("messages")
+}
+
+
+
+
+
+// BLOG ARTICLE
+
+model BlogArticle {
+  id          Int           @id @default(autoincrement())
+  adminId     Int
+  title       String
+  content     String
+  category    String?
+  coverImage  String?
+  status      ArticleStatus @default(DRAFT)
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  admin    Admin     @relation(fields: [adminId], references: [id])
+  comments Comment[]
+
+  @@map("blog_articles")
+}
+
+
+
+
+
+// COMMENT
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  articleId Int
+  patientId Int
+  content   String
+  createdAt DateTime @default(now())
+
+  article BlogArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  patient Patient     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@map("comments")
+}
+
+
+
+
+
+// INQUIRY
+
+model Inquiry {
+  id          Int           @id @default(autoincrement())
+  patientId   Int
+  adminId     Int?
+  subject     String
+  message     String
+  reply       String?
+  status      InquiryStatus @default(UNREAD)
+  submittedAt DateTime      @default(now())
+  repliedAt   DateTime?
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  admin   Admin?  @relation(fields: [adminId], references: [id])
+
+  @@map("inquiries")
+}
+
+
+
+
+
+
+// NOTIFICATION
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  type      NotificationType
+  message   String
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+
+
+
+
+
+// AUDIT LOG
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  adminId     Int
+  action      String
+  targetType  String
+  targetId    Int?
+  performedAt DateTime @default(now())
+
+  admin Admin @relation(fields: [adminId], references: [id])
+
+  @@map("audit_logs")
+}
