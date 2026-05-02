@@ -121,6 +121,7 @@ model Patient {
   sentMessages   Message[]       @relation("SentMessages")
   comments       Comment[]
   inquiries      Inquiry[]
+  chatbotMessages ChatbotMessage[]
 
   @@map("patients")
 }
@@ -526,4 +527,23 @@ model AuditLog {
   admin Admin @relation(fields: [adminId], references: [id])
 
   @@map("audit_logs")
+}
+
+
+
+
+
+model ChatbotMessage {
+  id         Int      @id @default(autoincrement())
+  patientId  Int
+  message    String
+  response   String
+  provider   String
+  intent     String
+  duration   Int
+  createdAt  DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@map("chatbot_messages")
 }

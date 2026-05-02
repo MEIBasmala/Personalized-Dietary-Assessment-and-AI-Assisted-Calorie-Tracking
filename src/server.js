@@ -33,6 +33,7 @@ app.use('/api/blog', require('./modules/blog/blog.routes'));
 app.use('/api/inquiries', require('./modules/inquiries/inquiries.routes'));
 app.use('/api/notifications', require('./modules/notifications/notifications.routes'));
 app.use('/api/admin', require('./modules/admin/admin.routes'));
+app.use('/api/chatbot', require('./modules/chatbot/chatbot.routes'));
 
 //  Health Check 
 app.get('/api/health', (req, res) => {
