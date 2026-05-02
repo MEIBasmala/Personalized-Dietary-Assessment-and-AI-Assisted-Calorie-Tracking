@@ -376,4 +376,155 @@ const chat = async (userId, message, history = [], res) => {
   log('done', { provider, intent, duration });
 };
 
-module.exports = { chat };
+//  Get Patient Chat History 
+const getChatHistory = async (userId, page = 1, limit = 20) => {
+  const patient = await prisma.patient.findUnique({
+    where: { userId }
+  });
+  if (!patient) throw new Error('Patient not found');
+
+  const skip = (page - 1) * limit;
+
+  const [messages, total] = await Promise.all([
+    prisma.chatbotMessage.findMany({
+      where: { patientId: patient.id },
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: limit,
+      select: {
+        id: true,
+        message: true,
+        response: true,
+        provider: true,
+        intent: true,
+        duration: true,
+        createdAt: true,
+      }
+    }),
+    prisma.chatbotMessage.count({
+      where: { patientId: patient.id }
+    })
+  ]);
+
+  const formattedHistory = messages.flatMap(m => [
+    { role: 'user',      content: m.message,  createdAt: m.createdAt },
+    { role: 'assistant', content: m.response, provider: m.provider, intent: m.intent, duration: m.duration, createdAt: m.createdAt }
+  ]);
+
+  return {
+    history: formattedHistory,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      hasNext: page < Math.ceil(total / limit),
+      hasPrev: page > 1,
+    }
+  };
+};
+
+//  Get Chatbot Statistics (Admin) 
+const getChatbotStats = async () => {
+  const [
+    totalMessages,
+    geminiCount,
+    ollamaCount,
+    cacheCount,
+    intentStats,
+    avgDuration,
+    recentMessages,
+    activePatients,
+  ] = await Promise.all([
+
+    // Total messages
+    prisma.chatbotMessage.count(),
+
+    // Gemini count
+    prisma.chatbotMessage.count({
+      where: { provider: 'gemini' }
+    }),
+
+    // Ollama count
+    prisma.chatbotMessage.count({
+      where: { provider: 'ollama' }
+    }),
+
+    // Cache count
+    prisma.chatbotMessage.count({
+      where: { provider: 'cache' }
+    }),
+
+    // Intent breakdown
+    prisma.chatbotMessage.groupBy({
+      by: ['intent'],
+      _count: { intent: true },
+      orderBy: { _count: { intent: 'desc' } }
+    }),
+
+    // Average duration
+    prisma.chatbotMessage.aggregate({
+      _avg: { duration: true }
+    }),
+
+    // Last 10 messages
+    prisma.chatbotMessage.findMany({
+      take: 10,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        patient: {
+          include: {
+            user: { select: { fullName: true, email: true } }
+          }
+        }
+      }
+    }),
+
+    // Active patients (used chatbot)
+    prisma.chatbotMessage.findMany({
+      distinct: ['patientId'],
+      select: { patientId: true }
+    }),
+  ]);
+
+  return {
+    overview: {
+      totalMessages,
+      activePatients: activePatients.length,
+      avgResponseTime: Math.round(avgDuration._avg.duration || 0),
+    },
+    providers: {
+      gemini: geminiCount,
+      ollama: ollamaCount,
+      cache: cacheCount,
+      geminiPercentage: totalMessages > 0
+        ? Math.round((geminiCount / totalMessages) * 100)
+        : 0,
+      ollamaPercentage: totalMessages > 0
+        ? Math.round((ollamaCount / totalMessages) * 100)
+        : 0,
+      cachePercentage: totalMessages > 0
+        ? Math.round((cacheCount / totalMessages) * 100)
+        : 0,
+    },
+    intents: intentStats.map(i => ({
+      intent: i.intent,
+      count: i._count.intent,
+      percentage: totalMessages > 0
+        ? Math.round((i._count.intent / totalMessages) * 100)
+        : 0,
+    })),
+    recentMessages: recentMessages.map(m => ({
+      id: m.id,
+      patient: m.patient.user.fullName,
+      email: m.patient.user.email,
+      message: m.message,
+      provider: m.provider,
+      intent: m.intent,
+      duration: m.duration,
+      createdAt: m.createdAt,
+    })),
+  };
+};
+
+module.exports = { chat, getChatHistory, getChatbotStats };
