@@ -143,6 +143,23 @@ Weight: ${patient.weight || 'N/A'}kg | Allergies: ${patient.allergies || 'None'}
   return context;
 };
 
+const detectSentiment = (message) => {
+  const negative = /تعبان|حزين|مش مرتاح|خايف|قلقان|stressed|sad|tired|anxious|دéprimé|fatigué/i;
+  const positive = /شكرا|ممتاز|مزيان|bravo|merci|great|excellent/i;
+
+  if (negative.test(message)) return 'negative';
+  if (positive.test(message)) return 'positive';
+  return 'neutral';
+};
+
+
+const sentiment = detectSentiment(message);
+if (sentiment === 'negative') {
+  context += `\nNote: Patient seems stressed or sad. Be extra supportive and empathetic. Consider suggesting they speak with their nutritionist.`;
+}
+if (sentiment === 'positive') {
+  context += `\nNote: Patient is in a good mood. Be encouraging and celebrate their progress.`;
+}
 
 //  GEMINI STREAMING
 const callGeminiStream = async (context, history, message) => {
