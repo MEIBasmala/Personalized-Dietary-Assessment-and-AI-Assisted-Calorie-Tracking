@@ -1,0 +1,20 @@
+# virtual environment
+venv/
+
+# model weights (too large for GitHub)
+best.pt
+*.pt
+*.pth
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# environment variables
+.env
+
+# OS files
+.DS_Store
+Thumbs.db
